@@ -1,0 +1,179 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+/**
+ * Thyrocare B2C partner API client (server-side only).
+ *
+ * - Handles login, JWT caching (table: thyrocare_auth_tokens) and a single auto re-login on 401.
+ * - Every call sends the common headers: Partner-Id, Request-Id (fresh UUID per call), User-Agent.
+ * - Credentials never leave the server. The browser only ever talks to our edge functions.
+ */
+
+// deno-lint-ignore no-explicit-any
+export type JsonObject = Record<string, any>;
+
+const PROVIDER_TIMEOUT_MS = 20_000;
+// Treat a cached token as expired this long before its real expiry, so it never dies mid-request.
+const TOKEN_SAFETY_MARGIN_MS = 5 * 60_000;
+
+export const BASE_URL = (() => {
+  const configured = Deno.env.get("THYROCARE_BASE_URL")?.trim();
+  const url = configured && /^https:\/\//i.test(configured)
+    ? configured.replace(/\/partners\/v1.*$/i, "")
+    : "https://api-sandbox.thyrocare.com";
+  return url.replace(/\/+$/, "");
+})();
+console.log("Thyrocare API host:", new URL(BASE_URL).host);
+
+const ENV_KEY = new URL(BASE_URL).host; // sandbox and prod tokens are cached separately
+
+export class ThyrocareError extends Error {
+  status: number;
+  code: string;
+  providerBody: JsonObject;
+  constructor(status: number, code: string, message: string, providerBody: JsonObject = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.providerBody = providerBody;
+  }
+}
+
+function commonHeaders(): Record<string, string> {
+  const partnerId = Deno.env.get("THYROCARE_PARTNER_ID")?.trim();
+  if (!partnerId) throw new ThyrocareError(500, "not_configured", "Thyrocare is not configured.");
+  return {
+    "Partner-Id": partnerId,
+    "Request-Id": crypto.randomUUID(),
+    "User-Agent": Deno.env.get("THYROCARE_USER_AGENT")?.trim() || "iamgood-partner/1.0",
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+}
+
+async function readJson(response: Response): Promise<JsonObject> {
+  if (response.status === 204) return {};
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    const parsed = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : { data: parsed };
+  } catch {
+    return { message: text };
+  }
+}
+
+function jwtExpiryMs(token: string): number | null {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, "=")));
+    return typeof json.exp === "number" ? json.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+export function adminClient() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) throw new ThyrocareError(500, "not_configured", "Server is not configured.");
+  return createClient(url, key);
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (e) {
+    const aborted = e instanceof DOMException && e.name === "AbortError";
+    throw new ThyrocareError(
+      aborted ? 504 : 502,
+      aborted ? "provider_timeout" : "provider_unreachable",
+      aborted ? "Thyrocare took too long to respond." : "Could not reach Thyrocare.",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Calls the Login API and caches the JWT. */
+async function login(): Promise<string> {
+  const username = Deno.env.get("THYROCARE_USERNAME")?.trim();
+  const password = Deno.env.get("THYROCARE_PASSWORD");
+  if (!username || !password) throw new ThyrocareError(500, "not_configured", "Thyrocare is not configured.");
+
+  const response = await fetchWithTimeout(`${BASE_URL}/partners/v1/auth/login`, {
+    method: "POST",
+    headers: commonHeaders(),
+    body: JSON.stringify({ username, password }),
+  });
+  const body = await readJson(response);
+  const token = typeof body.token === "string" ? body.token : null;
+  if (!response.ok || !token) {
+    console.error("Thyrocare login failed:", response.status, JSON.stringify(body).slice(0, 300));
+    // Our own credentials are wrong or inactive: a server problem, not something the customer can fix.
+    throw new ThyrocareError(502, "provider_auth_failed", "Lab service is temporarily unavailable.", body);
+  }
+
+  const expMs = jwtExpiryMs(token) ?? Date.now() + 2 * 60 * 60_000; // fallback: assume 2h
+  const { error } = await adminClient().from("thyrocare_auth_tokens").upsert({
+    env_key: ENV_KEY,
+    token,
+    expires_at: new Date(expMs).toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+  if (error) console.error("Could not cache Thyrocare token:", error.message);
+  return token;
+}
+
+async function getToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh) {
+    const { data } = await adminClient()
+      .from("thyrocare_auth_tokens")
+      .select("token, expires_at")
+      .eq("env_key", ENV_KEY)
+      .maybeSingle();
+    if (data?.token && new Date(data.expires_at).getTime() - TOKEN_SAFETY_MARGIN_MS > Date.now()) {
+      return data.token;
+    }
+  }
+  return await login();
+}
+
+/**
+ * Authenticated call to a Thyrocare endpoint, e.g. thyrocareRequest("GET", "/partners/v1/catalog").
+ * Retries once with a fresh token on 401. Returns the parsed JSON body; throws ThyrocareError otherwise.
+ */
+export async function thyrocareRequest(
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+  path: string,
+  options: { query?: Record<string, string | number | undefined>; body?: JsonObject; headers?: Record<string, string> } = {},
+): Promise<JsonObject> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(options.query ?? {})) {
+    if (v !== undefined && v !== "") qs.set(k, String(v));
+  }
+  const url = `${BASE_URL}${path}${qs.toString() ? `?${qs}` : ""}`;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await getToken(attempt > 0);
+    const response = await fetchWithTimeout(url, {
+      method,
+      headers: { ...commonHeaders(), ...(options.headers ?? {}), Authorization: `Bearer ${token}` },
+      body: options.body && method !== "GET" ? JSON.stringify(options.body) : undefined,
+    });
+    if (response.status === 401 && attempt === 0) continue; // token expired or revoked: re-login once
+    const body = await readJson(response);
+    if (!response.ok) {
+      const msg = typeof body.message === "string" ? body.message : typeof body.error === "string" ? body.error : "";
+      throw new ThyrocareError(
+        response.status >= 500 ? 502 : response.status,
+        typeof body.code === "string" ? body.code : "provider_error",
+        msg || "Thyrocare could not process this request.",
+        body,
+      );
+    }
+    return body;
+  }
+  throw new ThyrocareError(502, "provider_auth_failed", "Lab service is temporarily unavailable.");
+}
