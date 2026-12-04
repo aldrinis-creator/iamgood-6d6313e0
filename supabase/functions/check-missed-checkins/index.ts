@@ -115,6 +115,89 @@ async function sendPushNotification(
   return response;
 }
 
+// ── Auto-SOS helpers ──
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** True when `nowMin` (minutes since IST midnight) falls in an HH:MM window; handles overnight ranges. */
+function inClockWindow(from?: string, to?: string, nowMin?: number): boolean {
+  if (!from || !to || nowMin === undefined) return false;
+  const [fh, fm] = from.split(":").map(Number);
+  const [th, tm] = to.split(":").map(Number);
+  if (![fh, fm, th, tm].every(Number.isFinite)) return false;
+  const f = fh * 60 + fm;
+  const t = th * 60 + tm;
+  return f <= t ? nowMin >= f && nowMin < t : nowMin >= f || nowMin < t;
+}
+
+/** The ward's scheduled sleep / nap windows are applied client-side only, so mirror them here (IST). */
+function inScheduledQuietWindow(settings: any, at: Date): boolean {
+  if (!settings) return false;
+  const ist = new Date(at.getTime() + IST_OFFSET_MS);
+  const min = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  if (settings.sleepMode && settings.sleepSchedule &&
+      inClockWindow(settings.sleepSchedule.from, settings.sleepSchedule.to, min)) return true;
+  if (settings.autoNapMode && settings.napSchedule &&
+      inClockWindow(settings.napSchedule.from, settings.napSchedule.to, min)) return true;
+  return false;
+}
+
+/**
+ * Any sign of life since `sinceIso`: a check-in response, a medication taken,
+ * or the ward touching the app. Returns null if we could not tell (DB error) —
+ * callers must NOT raise an SOS on "unknown".
+ */
+async function wardHadActivitySince(supabase: any, userId: string, sinceIso: string): Promise<boolean | null> {
+  const [ci, meds, prof] = await Promise.all([
+    supabase.from("check_ins").select("id").eq("user_id", userId)
+      .in("status", ["responded", "late"]).gte("responded_at", sinceIso).limit(1),
+    supabase.from("medication_logs").select("id").eq("user_id", userId)
+      .eq("status", "taken").gte("taken_at", sinceIso).limit(1),
+    supabase.from("profiles").select("last_active_at").eq("id", userId).maybeSingle(),
+  ]);
+  if (ci.error || meds.error || prof.error) {
+    console.error("wardHadActivitySince query error", ci.error || meds.error || prof.error);
+    return null;
+  }
+  if ((ci.data?.length ?? 0) > 0 || (meds.data?.length ?? 0) > 0) return true;
+  const last = prof.data?.last_active_at ? new Date(prof.data.last_active_at).getTime() : 0;
+  return last >= new Date(sinceIso).getTime();
+}
+
+/**
+ * T+60 auto-SOS. Inserting the sos_events row fires trg_sos_events_dispatch →
+ * send-sos-alert, i.e. exactly the pipeline a manual SOS uses (WhatsApp, SMS,
+ * email, push, in-app notification, last-known-location fallback).
+ * Returns true when an SOS exists for this check-in (new or already raised).
+ */
+async function raiseMissedCheckInSos(supabase: any, checkIn: { id: string; user_id: string; scheduled_at: string }): Promise<boolean> {
+  const marker = `missed_checkin:${checkIn.id}`;
+  const { data: existing } = await supabase.from("sos_events").select("id").eq("notes", marker).limit(1);
+  if (existing?.length) return true;
+
+  const activity = await wardHadActivitySince(supabase, checkIn.user_id, checkIn.scheduled_at);
+  if (activity !== false) return false; // active, or unknown → fall back to the normal missed alert
+
+  // Don't stack a second SOS on one the ward/guardian already has open.
+  const { data: open } = await supabase.from("sos_events").select("id")
+    .eq("user_id", checkIn.user_id).eq("status", "active")
+    .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString()).limit(1);
+  if (open?.length) return true;
+
+  const { error } = await supabase.from("sos_events").insert({
+    user_id: checkIn.user_id,
+    trigger_type: "missed_checkin",
+    status: "active",
+    notes: marker,
+  });
+  if (error) {
+    console.error("[check-missed-checkins] auto-SOS insert failed:", error);
+    return false;
+  }
+  console.log(`[check-missed-checkins] T+60 no check-in and no activity → auto-SOS for ${checkIn.user_id} (${checkIn.id})`);
+  return true;
+}
+
 // ── Main handler ──
 
 Deno.serve(async (req) => {
@@ -257,8 +340,8 @@ Deno.serve(async (req) => {
       .from("check_ins")
       .select("id, user_id, scheduled_at")
       .eq("status", "pending")
-      .gte("scheduled_at", todayStartUTC.toISOString())
-      .lte("scheduled_at", todayEndUTC.toISOString())
+      // Rolling 3h window instead of "today IST": a 23:00 slot reaches T+60 after midnight.
+      .gte("scheduled_at", new Date(now.getTime() - 3 * 60 * 60 * 1000).toISOString())
       .lt("scheduled_at", graceCutoff.toISOString());
     if (scopeUserId) pendingQuery = pendingQuery.eq("user_id", scopeUserId);
     const { data: pendingCheckIns, error: fetchError } = await pendingQuery;
@@ -320,6 +403,8 @@ Deno.serve(async (req) => {
       .select("user_id, settings")
       .in("user_id", validUserIds);
 
+    const settingsByUser = new Map<string, any>();
+    (settingsData || []).forEach((r: any) => settingsByUser.set(r.user_id, r.settings));
     const pausedUserIds = new Set<string>();
     if (settingsData) {
       const nowMs = now.getTime();
@@ -384,6 +469,7 @@ Deno.serve(async (req) => {
 
     console.log(`Found ${activeUserCheckIns.length} active user check-ins`);
 
+    let autoSosFired = 0;
     let notificationsCreated = 0;
     let emailsSent = 0;
     let pushesSent = 0;
@@ -412,6 +498,16 @@ Deno.serve(async (req) => {
           .eq("id", checkIn.id)
           .eq("status", "pending");
         console.log(`Orphan check-in ${checkIn.id} resolved — user already responded`);
+        continue;
+      }
+
+      // Scheduled sleep/nap covering the slot (or right now) → no alerts, no SOS.
+      if (
+        inScheduledQuietWindow(settingsByUser.get(checkIn.user_id), scheduledDate) ||
+        inScheduledQuietWindow(settingsByUser.get(checkIn.user_id), now)
+      ) {
+        await supabase.from("check_ins").update({ status: "missed" }).eq("id", checkIn.id).eq("status", "pending");
+        console.log(`Check-in ${checkIn.id} fell in the ward's sleep/nap window — no alert`);
         continue;
       }
 
@@ -446,7 +542,14 @@ Deno.serve(async (req) => {
         .eq("user_id", checkIn.user_id)
         .eq("status", "accepted");
 
+      // T+60 with no check-in and no other activity → full SOS (replaces the plain missed alert).
+      let sosTriggered = false;
       if (guardians && guardians.length > 0) {
+        sosTriggered = await raiseMissedCheckInSos(supabase, checkIn);
+        if (sosTriggered) autoSosFired++;
+      }
+
+      if (guardians && guardians.length > 0 && !sosTriggered) {
         // Deduplicate guardians by phone to prevent multiple alerts if the ward added them multiple times
         const uniqueGuardians = [];
         const seenPhones = new Set<string>();
@@ -667,58 +770,6 @@ Deno.serve(async (req) => {
       }
     }
 
-    // ── 2-hour escalation: missed check-in still unanswered → full SOS ──
-    let autoSosFired = 0;
-    try {
-      const nowMs = Date.now();
-      const twoHoursAgo = new Date(nowMs - 2 * 60 * 60 * 1000).toISOString();
-      const lookback = new Date(nowMs - 6 * 60 * 60 * 1000).toISOString();
-      let staleQuery = supabase
-        .from("check_ins")
-        .select("id, user_id, scheduled_at")
-        .eq("status", "missed")
-        .is("responded_at", null)
-        .lte("scheduled_at", twoHoursAgo)
-        .gte("scheduled_at", lookback);
-      if (scopeUserId) staleQuery = staleQuery.eq("user_id", scopeUserId);
-      const { data: stale } = await staleQuery;
-
-      for (const ci of stale ?? []) {
-        const marker = `missed_checkin:${ci.id}`;
-        const { data: existing } = await supabase
-          .from("sos_events").select("id").eq("notes", marker).limit(1);
-        if (existing && existing.length) continue;
-
-        const { data: recentActive } = await supabase
-          .from("sos_events").select("id")
-          .eq("user_id", ci.user_id).eq("status", "active")
-          .gte("created_at", new Date(nowMs - 60 * 60 * 1000).toISOString())
-          .limit(1);
-        if (recentActive && recentActive.length) continue;
-
-        // Skip if the user responded to any check-in since this one was scheduled
-        const { data: laterResp } = await supabase
-          .from("check_ins").select("id")
-          .eq("user_id", ci.user_id)
-          .not("responded_at", "is", null)
-          .gte("responded_at", ci.scheduled_at)
-          .limit(1);
-        if (laterResp && laterResp.length) continue;
-
-        console.log(`[check-missed-checkins] 2h unanswered → auto-SOS for user ${ci.user_id} (check-in ${ci.id})`);
-        const { error: sosError } = await supabase.from("sos_events").insert({
-          user_id: ci.user_id,
-          trigger_type: "missed_checkin",
-          status: "active",
-          notes: marker,
-        });
-        if (sosError) console.error("[check-missed-checkins] Failed to trigger auto-SOS:", sosError);
-        else autoSosFired++;
-      }
-    } catch (sosErr) {
-      console.error("[check-missed-checkins] Exception in auto-SOS escalation:", sosErr);
-    }
-
     console.log(`Created ${notificationsCreated} notifications, sent ${emailsSent} emails, ${pushesSent} pushes, auto-SOS ${autoSosFired}`);
 
 
@@ -729,6 +780,7 @@ Deno.serve(async (req) => {
         notifications: notificationsCreated,
         emails: emailsSent,
         pushes: pushesSent,
+        autoSos: autoSosFired,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
