@@ -179,7 +179,8 @@ async function sendPushNotification(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      TTL: "86400",
+      TTL: "86400", // queued by the push service and delivered the moment a switched-off phone reconnects
+      Urgency: "high", // bypass Android Doze / battery-saver deferral
       Authorization: `vapid t=${jwt}, k=${vapidPublicKey}`,
     },
     body: JSON.stringify(payload),
@@ -1288,9 +1289,14 @@ Deno.serve(async (req) => {
                 "a Check-iN user"
               }! Open app immediately.`,
 
-            tag: "sos-alert",
+            type: "sos",
+            kind: "sos",
+            sosEventId: activeSosId,
+            wardName: user_name || "A Check-iN user",
 
-            url: "/guardian",
+            tag: `sos-${activeSosId}`,
+
+            url: "/guardian?sos=" + activeSosId,
           };
 
           for (const sub of subs) {
