@@ -173,6 +173,28 @@ self.addEventListener("push", (event: PushEvent) => {
         ]
       : [],
   };
+  if (data.type === "sos" || data.kind === "sos") {
+    // Emergency: tell any open window to raise the full-screen alarm, and make the
+    // system notification as loud and persistent as the platform allows.
+    event.waitUntil(
+      self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then((list) => {
+          for (const client of list) {
+            try { client.postMessage({ kind: "sos", sosEventId: data.sosEventId, wardName: data.wardName }); } catch {}
+          }
+        })
+    );
+    options.requireInteraction = true;
+    // @ts-ignore
+    options.renotify = true;
+    // @ts-ignore
+    options.silent = false;
+    // @ts-ignore
+    options.vibrate = [1000, 300, 1000, 300, 1000, 300, 1000, 300, 1000];
+    // @ts-ignore
+    options.actions = [{ action: "open", title: "🆘 OPEN SOS" }];
+  }
   if (data.type === "checkin_missed") {
     options.requireInteraction = true;
     // @ts-ignore
