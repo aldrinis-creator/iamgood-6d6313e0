@@ -33,6 +33,7 @@ import MorningBriefingOverlay from "@/components/MorningBriefingOverlay";
 import useGuardianAudio from "@/hooks/useGuardianAudio";
 import useGuardianAppointmentAlarms from "@/hooks/useGuardianAppointmentAlarms";
 import GuardianMissedAlarmOverlay from "@/components/GuardianMissedAlarmOverlay";
+import GuardianSOSAlarmOverlay from "@/components/GuardianSOSAlarmOverlay";
 import GuardianSafeZoneOverlay from "@/components/GuardianSafeZoneOverlay";
 import SafeZoneExitPrompt from "@/components/SafeZoneExitPrompt";
 import { useQuietPeriod } from "@/lib/popupQueue";
@@ -162,6 +163,8 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         {isUser && !loginInProgress && <MorningBriefingOverlay />}
         {isUser && !loginInProgress && <GuardianPingOverlay />}
         {isGuardian && !loginInProgress && <UserPingOverlay />}
+        {/* SOS is exempt from loginInProgress and the quiet period, and sits above every other overlay. */}
+        {isGuardian && !!session && <GuardianSOSAlarmOverlay />}
         {isGuardian && !loginInProgress && <GuardianMissedAlarmOverlay />}
         {isGuardian && !loginInProgress && <GuardianSafeZoneOverlay />}
         {!isGuardian && !loginInProgress && <SafeZoneExitPrompt />}
