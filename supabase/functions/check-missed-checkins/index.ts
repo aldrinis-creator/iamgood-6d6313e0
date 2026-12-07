@@ -117,6 +117,61 @@ async function sendPushNotification(
 
 // ── Auto-SOS helpers ──
 
+/** Same hour resolution the pre-population step uses (single source of truth). */
+function resolveActiveHours(settings: any): number[] {
+  let hours = settings?.activeCheckInHours;
+  if (!Array.isArray(hours) || hours.length === 0) {
+    if (Array.isArray(settings?.checkInTimes) && settings.checkInTimes.length > 0) {
+      hours = Array.from(new Set(settings.checkInTimes
+        .map((t: any) => parseInt(String(t).split(":")[0], 10))
+        .filter((h: number) => Number.isFinite(h) && h >= 0 && h <= 23))).sort((a: any, b: any) => a - b);
+    } else {
+      hours = [7, 12, 19];
+    }
+  }
+  return hours.map((h: any) => Number(h));
+}
+
+/**
+ * Auto-SOS is a "nobody has heard from them" alarm. Once the ward checks in after it was
+ * raised, it is over: resolve it so guardians' phones stop alarming, and tell them why.
+ */
+async function resolveRecoveredAutoSos(supabase: any): Promise<void> {
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: open } = await supabase.from("sos_events").select("id, user_id, created_at")
+      .eq("status", "active").eq("trigger_type", "missed_checkin").gte("created_at", since);
+    for (const ev of open ?? []) {
+      const { data: ci } = await supabase.from("check_ins").select("id").eq("user_id", ev.user_id)
+        .in("status", ["responded", "late"]).gte("responded_at", ev.created_at).limit(1);
+      if (!ci?.length) continue;
+
+      const { error } = await supabase.from("sos_events")
+        .update({ status: "resolved", resolved_at: new Date().toISOString() })
+        .eq("id", ev.id).eq("status", "active");
+      if (error) { console.error("[auto-sos] auto-resolve failed:", error.message); continue; }
+      console.log(`[auto-sos] ${ev.id}: ward checked in after the SOS → resolved`);
+      await audit(supabase, null, ev.user_id, "auto_resolved", "ward_checked_in_after_sos");
+
+      try {
+        const { data: prof } = await supabase.from("profiles").select("full_name").eq("id", ev.user_id).maybeSingle();
+        const { data: gs } = await supabase.from("guardians").select("guardian_user_id")
+          .eq("user_id", ev.user_id).eq("status", "accepted").not("guardian_user_id", "is", null);
+        const name = prof?.full_name || "Your ward";
+        const notes = (gs ?? []).map((g: any) => ({
+          user_id: g.guardian_user_id,
+          title: `✅ ${name} checked in — SOS resolved`,
+          message: `${name} responded after the missed check-in alert. The SOS has been closed automatically.`,
+          type: "sos_resolved",
+        }));
+        if (notes.length) await supabase.rpc("insert_notifications_deduped", { p_notifications: notes });
+      } catch (e) { console.error("[auto-sos] resolve notification failed:", e); }
+    }
+  } catch (e) {
+    console.error("[auto-sos] resolveRecoveredAutoSos threw:", e);
+  }
+}
+
 /** Durable decision trail (edge logs expire within days). Never throws. */
 async function audit(supabase: any, checkInId: string | null, userId: string | null, decision: string, reason: string) {
   try {
@@ -223,15 +278,8 @@ async function raiseMissedCheckInSos(supabase: any, checkIn: { id: string; user_
     return false;
   }
 
-  // Don't stack a second SOS on one the ward/guardian already has open.
-  const { data: open } = await supabase.from("sos_events").select("id")
-    .eq("user_id", checkIn.user_id).eq("status", "active")
-    .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString()).limit(1);
-  if (open?.length) {
-    console.log(`[auto-sos] ${checkIn.id}: an SOS is already open for this ward, not stacking another`);
-    await audit(supabase, checkIn.id, checkIn.user_id, "skipped", "another_sos_already_open");
-    return true;
-  }
+  // Each missed slot raises its own SOS, even if an earlier one is still open: three missed
+  // check-ins mean three SOS alerts. The per-check-in marker above prevents duplicates.
 
   const { data: created, error } = await supabase.from("sos_events").insert({
     user_id: checkIn.user_id,
@@ -276,6 +324,7 @@ Deno.serve(async (req) => {
     // 60-minute grace: matches T+60 escalation
     const graceMs = 60 * 60 * 1000;
     const graceCutoff = new Date(now.getTime() - graceMs);
+    await resolveRecoveredAutoSos(supabase);
     const veryLateCutoff = new Date(now.getTime() - 60 * 60 * 1000);
 
     // Compute today's IST boundaries (UTC+5:30) to prevent previous-day spillover
@@ -554,6 +603,19 @@ Deno.serve(async (req) => {
           .eq("status", "pending");
         console.log(`Orphan check-in ${checkIn.id} resolved — user already responded`);
         continue;
+      }
+
+      // Slot left over from an old schedule (ward changed their check-in hours after today's
+      // rows were pre-populated) → not a real expectation any more: no alert, no SOS.
+      {
+        const slotIST = new Date(scheduledDate.getTime() + IST_OFFSET_MS);
+        const currentHours = resolveActiveHours(settingsByUser.get(checkIn.user_id));
+        if (slotIST.getUTCMinutes() === 0 && !currentHours.includes(slotIST.getUTCHours())) {
+          await supabase.from("check_ins").update({ status: "missed" }).eq("id", checkIn.id).eq("status", "pending");
+          console.log(`Check-in ${checkIn.id} (${slotIST.getUTCHours()}:00 IST) is no longer in the ward's schedule — no alert`);
+          await audit(supabase, checkIn.id, checkIn.user_id, "not_raised", "slot_not_in_current_schedule");
+          continue;
+        }
       }
 
       // Scheduled sleep/nap covering the slot (or right now) → no alerts, no SOS.
