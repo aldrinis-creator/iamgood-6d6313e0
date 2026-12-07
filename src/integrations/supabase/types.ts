@@ -407,6 +407,34 @@ export type Database = {
         }
         Relationships: []
       }
+      auto_sos_audit: {
+        Row: {
+          check_in_id: string | null
+          created_at: string
+          decision: string
+          id: string
+          reason: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          check_in_id?: string | null
+          created_at?: string
+          decision: string
+          id?: string
+          reason: string
+          user_id?: string | null
+        }
+        Update: {
+          check_in_id?: string | null
+          created_at?: string
+          decision?: string
+          id?: string
+          reason?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       blood_banks: {
         Row: {
           address: string | null
