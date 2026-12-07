@@ -113,6 +113,13 @@
       "when": 1796626674540,
       "tag": "0015_auto_sos_audit_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796630796576,
+      "tag": "0016_email_queue_drop_vault_dispatch",
+      "breakpoints": true
     }
   ]
 }

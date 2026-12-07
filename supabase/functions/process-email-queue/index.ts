@@ -1,5 +1,6 @@
 import { sendLovableEmail } from 'npm:@lovable.dev/email-js'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { authenticateCronRequest } from '../_shared/cron-auth.ts'
 
 const MAX_RETRIES = 5
 const DEFAULT_BATCH_SIZE = 10
@@ -92,7 +93,9 @@ Deno.serve(async (req) => {
   }
 
   const authHeader = req.headers.get('Authorization')
-  if (!authHeader?.startsWith('Bearer ')) {
+  // Managed scheduler (Bearer LOVABLE_CRON_SECRET) is accepted alongside the legacy service-role JWT.
+  const managedOk = authenticateCronRequest(req) === null
+  if (!managedOk && !authHeader?.startsWith('Bearer ')) {
     return new Response(
       JSON.stringify({ error: 'Unauthorized' }),
       { status: 401, headers: { 'Content-Type': 'application/json' } }
@@ -102,9 +105,9 @@ Deno.serve(async (req) => {
   // Defense in depth: verify_jwt=true already requires a valid JWT at the
   // gateway layer. This adds an explicit role check so only service-role
   // callers can trigger queue processing.
-  const token = authHeader.slice('Bearer '.length).trim()
-  const claims = parseJwtClaims(token)
-  if (claims?.role !== 'service_role') {
+  const token = (authHeader ?? '').slice('Bearer '.length).trim()
+  const claims = managedOk ? null : parseJwtClaims(token)
+  if (!managedOk && claims?.role !== 'service_role') {
     return new Response(
       JSON.stringify({ error: 'Forbidden' }),
       { status: 403, headers: { 'Content-Type': 'application/json' } }
