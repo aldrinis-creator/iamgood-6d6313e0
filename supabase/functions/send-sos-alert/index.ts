@@ -277,6 +277,12 @@ Deno.serve(async (req) => {
 
     let activeSosId: string | null = null;
 
+    console.log("[send-sos-alert] auth:", {
+      hasBearer: !!bearer,
+      serviceRoleMatch: isServiceRoleCaller,
+      sos_event_id: sos_event_id ?? null,
+    });
+
     // -------------------------------------------------------------------------
     // Service-role invocation
     // -------------------------------------------------------------------------
@@ -306,6 +312,7 @@ Deno.serve(async (req) => {
           .maybeSingle();
 
       if (sosErr || !sosRow) {
+        console.warn("[send-sos-alert] 404: sos_event not found", sos_event_id, sosErr?.message ?? "");
         return new Response(
           JSON.stringify({
             error: "sos_event not found",
@@ -378,6 +385,7 @@ Deno.serve(async (req) => {
 
     else {
       if (!authHeader.startsWith("Bearer ")) {
+        console.warn("[send-sos-alert] 401: no Bearer header and not a service-role call (a DB-trigger/cron call whose key does not match SUPABASE_SERVICE_ROLE_KEY lands here)");
         return new Response(
           JSON.stringify({
             error: "Unauthorized",
@@ -408,6 +416,7 @@ Deno.serve(async (req) => {
         await userClient.auth.getUser();
 
       if (userErr || !userData?.user) {
+        console.warn("[send-sos-alert] 401: bearer is not a valid user JWT and not the service-role key", userErr?.message ?? "");
         return new Response(
           JSON.stringify({
             error: "Unauthorized",
