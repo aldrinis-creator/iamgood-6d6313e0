@@ -117,6 +117,17 @@ async function sendPushNotification(
 
 // ── Auto-SOS helpers ──
 
+/** Durable decision trail (edge logs expire within days). Never throws. */
+async function audit(supabase: any, checkInId: string | null, userId: string | null, decision: string, reason: string) {
+  try {
+    const { error } = await supabase.from("auto_sos_audit").insert({ check_in_id: checkInId, user_id: userId, decision, reason });
+    if (error) console.error("[auto-sos] audit insert failed:", error.message);
+  } catch (e) {
+    console.error("[auto-sos] audit threw:", e);
+  }
+}
+
+
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 /** True when `nowMin` (minutes since IST midnight) falls in an HH:MM window; handles overnight ranges. */
@@ -173,16 +184,29 @@ async function wardHadActivitySince(supabase: any, userId: string, sinceIso: str
 async function raiseMissedCheckInSos(supabase: any, checkIn: { id: string; user_id: string; scheduled_at: string }): Promise<boolean> {
   const marker = `missed_checkin:${checkIn.id}`;
   const { data: existing } = await supabase.from("sos_events").select("id").eq("notes", marker).limit(1);
-  if (existing?.length) return true;
+  if (existing?.length) {
+    console.log(`[auto-sos] ${checkIn.id}: SOS already raised for this check-in, skipping`);
+    await audit(supabase, checkIn.id, checkIn.user_id, "skipped", "sos_already_raised_for_this_checkin");
+    return true;
+  }
 
   const activity = await wardHadActivitySince(supabase, checkIn.user_id, checkIn.scheduled_at);
-  if (activity !== false) return false; // active, or unknown → fall back to the normal missed alert
+  if (activity !== false) {
+    // active, or unknown → fall back to the normal missed alert
+    console.log(`[auto-sos] ${checkIn.id}: NOT raised — ${activity === true ? "ward had activity since the slot (check-in/medication/app use)" : "activity lookup failed"}`);
+    await audit(supabase, checkIn.id, checkIn.user_id, "not_raised", activity === true ? "ward_had_activity_since_slot" : "activity_lookup_failed");
+    return false;
+  }
 
   // Don't stack a second SOS on one the ward/guardian already has open.
   const { data: open } = await supabase.from("sos_events").select("id")
     .eq("user_id", checkIn.user_id).eq("status", "active")
     .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString()).limit(1);
-  if (open?.length) return true;
+  if (open?.length) {
+    console.log(`[auto-sos] ${checkIn.id}: an SOS is already open for this ward, not stacking another`);
+    await audit(supabase, checkIn.id, checkIn.user_id, "skipped", "another_sos_already_open");
+    return true;
+  }
 
   const { error } = await supabase.from("sos_events").insert({
     user_id: checkIn.user_id,
@@ -192,9 +216,11 @@ async function raiseMissedCheckInSos(supabase: any, checkIn: { id: string; user_
   });
   if (error) {
     console.error("[check-missed-checkins] auto-SOS insert failed:", error);
+    await audit(supabase, checkIn.id, checkIn.user_id, "error", `sos_insert_failed: ${error.message}`);
     return false;
   }
   console.log(`[check-missed-checkins] T+60 no check-in and no activity → auto-SOS for ${checkIn.user_id} (${checkIn.id})`);
+  await audit(supabase, checkIn.id, checkIn.user_id, "raised", "no_checkin_and_no_activity_for_60min");
   return true;
 }
 
@@ -386,6 +412,9 @@ Deno.serve(async (req) => {
     if (guardianCheckInIds.length > 0) {
       await supabase.from("check_ins").update({ status: "missed" }).in("id", guardianCheckInIds);
       console.log(`Silently dismissed ${guardianCheckInIds.length} guardian-role check-ins`);
+      for (const ci of pendingCheckIns.filter((c) => guardianUserIds.has(c.user_id))) {
+        await audit(supabase, ci.id, ci.user_id, "not_raised", "account_is_guardian_role_or_has_no_phone");
+      }
     }
 
     const userCheckIns = pendingCheckIns.filter((ci) => !guardianUserIds.has(ci.user_id));
@@ -508,6 +537,7 @@ Deno.serve(async (req) => {
       ) {
         await supabase.from("check_ins").update({ status: "missed" }).eq("id", checkIn.id).eq("status", "pending");
         console.log(`Check-in ${checkIn.id} fell in the ward's sleep/nap window — no alert`);
+        await audit(supabase, checkIn.id, checkIn.user_id, "not_raised", "sleep_or_nap_window");
         continue;
       }
 
@@ -547,6 +577,8 @@ Deno.serve(async (req) => {
       if (guardians && guardians.length > 0) {
         sosTriggered = await raiseMissedCheckInSos(supabase, checkIn);
         if (sosTriggered) autoSosFired++;
+      } else {
+        await audit(supabase, checkIn.id, checkIn.user_id, "not_raised", "no_accepted_guardians");
       }
 
       if (guardians && guardians.length > 0 && !sosTriggered) {
