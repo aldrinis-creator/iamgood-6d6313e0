@@ -176,6 +176,31 @@ async function wardHadActivitySince(supabase: any, userId: string, sinceIso: str
 }
 
 /**
+ * Call send-sos-alert directly with the service-role key this function already holds.
+ * The DB trigger / safety-net path authenticates with a key stored in vault that no
+ * longer matches the real service-role key (every call returns 401), so we do not
+ * depend on it. send-sos-alert is idempotent (it skips events that already have
+ * delivery attempts), so a later trigger/retry call can never double-send.
+ */
+async function dispatchSosDirect(supabase: any, sosEventId: string, userId: string, checkInId: string): Promise<void> {
+  try {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const res = await fetch(`${url}/functions/v1/send-sos-alert`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, apikey: key },
+      body: JSON.stringify({ sos_event_id: sosEventId }),
+    });
+    const text = (await res.text()).slice(0, 300);
+    console.log(`[auto-sos] direct dispatch for ${sosEventId}: HTTP ${res.status} ${text}`);
+    await audit(supabase, checkInId, userId, res.ok ? "dispatched" : "dispatch_failed", `http_${res.status}: ${text}`);
+  } catch (e) {
+    console.error("[auto-sos] direct dispatch threw:", e);
+    await audit(supabase, checkInId, userId, "dispatch_failed", `exception: ${String(e).slice(0, 200)}`);
+  }
+}
+
+/**
  * T+60 auto-SOS. Inserting the sos_events row fires trg_sos_events_dispatch →
  * send-sos-alert, i.e. exactly the pipeline a manual SOS uses (WhatsApp, SMS,
  * email, push, in-app notification, last-known-location fallback).
@@ -208,19 +233,20 @@ async function raiseMissedCheckInSos(supabase: any, checkIn: { id: string; user_
     return true;
   }
 
-  const { error } = await supabase.from("sos_events").insert({
+  const { data: created, error } = await supabase.from("sos_events").insert({
     user_id: checkIn.user_id,
     trigger_type: "missed_checkin",
     status: "active",
     notes: marker,
-  });
-  if (error) {
+  }).select("id").single();
+  if (error || !created) {
     console.error("[check-missed-checkins] auto-SOS insert failed:", error);
-    await audit(supabase, checkIn.id, checkIn.user_id, "error", `sos_insert_failed: ${error.message}`);
+    await audit(supabase, checkIn.id, checkIn.user_id, "error", `sos_insert_failed: ${error?.message ?? "no row returned"}`);
     return false;
   }
   console.log(`[check-missed-checkins] T+60 no check-in and no activity → auto-SOS for ${checkIn.user_id} (${checkIn.id})`);
   await audit(supabase, checkIn.id, checkIn.user_id, "raised", "no_checkin_and_no_activity_for_60min");
+  await dispatchSosDirect(supabase, created.id, checkIn.user_id, checkIn.id);
   return true;
 }
 
