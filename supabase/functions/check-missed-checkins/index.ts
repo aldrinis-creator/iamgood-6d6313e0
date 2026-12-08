@@ -2,6 +2,7 @@ import { requireUser, isAdmin } from "../_shared/guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendWhatsAppTemplate, normalizeIndianPhone, WA_NAMESPACE_V2 } from "../_shared/msg91Whatsapp.ts";
 import { sendSmsFlow } from "../_shared/msg91Sms.ts";
+import { resolveRecoveredAutoSos } from "./recovery.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -130,46 +131,6 @@ function resolveActiveHours(settings: any): number[] {
     }
   }
   return hours.map((h: any) => Number(h));
-}
-
-/**
- * Auto-SOS is a "nobody has heard from them" alarm. Once the ward checks in after it was
- * raised, it is over: resolve it so guardians' phones stop alarming, and tell them why.
- */
-async function resolveRecoveredAutoSos(supabase: any): Promise<void> {
-  try {
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { data: open } = await supabase.from("sos_events").select("id, user_id, created_at")
-      .eq("status", "active").eq("trigger_type", "missed_checkin").gte("created_at", since);
-    for (const ev of open ?? []) {
-      const { data: ci } = await supabase.from("check_ins").select("id").eq("user_id", ev.user_id)
-        .in("status", ["responded", "late"]).gte("responded_at", ev.created_at).limit(1);
-      if (!ci?.length) continue;
-
-      const { error } = await supabase.from("sos_events")
-        .update({ status: "resolved", resolved_at: new Date().toISOString() })
-        .eq("id", ev.id).eq("status", "active");
-      if (error) { console.error("[auto-sos] auto-resolve failed:", error.message); continue; }
-      console.log(`[auto-sos] ${ev.id}: ward checked in after the SOS → resolved`);
-      await audit(supabase, null, ev.user_id, "auto_resolved", "ward_checked_in_after_sos");
-
-      try {
-        const { data: prof } = await supabase.from("profiles").select("full_name").eq("id", ev.user_id).maybeSingle();
-        const { data: gs } = await supabase.from("guardians").select("guardian_user_id")
-          .eq("user_id", ev.user_id).eq("status", "accepted").not("guardian_user_id", "is", null);
-        const name = prof?.full_name || "Your ward";
-        const notes = (gs ?? []).map((g: any) => ({
-          user_id: g.guardian_user_id,
-          title: `✅ ${name} checked in — SOS resolved`,
-          message: `${name} responded after the missed check-in alert. The SOS has been closed automatically.`,
-          type: "sos_resolved",
-        }));
-        if (notes.length) await supabase.rpc("insert_notifications_deduped", { p_notifications: notes });
-      } catch (e) { console.error("[auto-sos] resolve notification failed:", e); }
-    }
-  } catch (e) {
-    console.error("[auto-sos] resolveRecoveredAutoSos threw:", e);
-  }
 }
 
 /** Durable decision trail (edge logs expire within days). Never throws. */
@@ -324,7 +285,7 @@ Deno.serve(async (req) => {
     // 60-minute grace: matches T+60 escalation
     const graceMs = 60 * 60 * 1000;
     const graceCutoff = new Date(now.getTime() - graceMs);
-    await resolveRecoveredAutoSos(supabase);
+    await resolveRecoveredAutoSos(supabase, scopeUserId);
     const veryLateCutoff = new Date(now.getTime() - 60 * 60 * 1000);
 
     // Compute today's IST boundaries (UTC+5:30) to prevent previous-day spillover

@@ -3263,6 +3263,10 @@ export type Database = {
         Args: { dlq_name: string; msg_id: number }
         Returns: number
       }
+      resolve_missed_checkin_sos: {
+        Args: { p_check_in_id: string }
+        Returns: number
+      }
       sos_dispatch_safety_net: {
         Args: Record<PropertyKey, never>
         Returns: number

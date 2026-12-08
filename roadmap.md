@@ -8,6 +8,7 @@
 - Verified deployed anonymous requests are rejected by protected functions; no live SOS or message sent.
 - ORANGE_HEALTH_API_KEY updated through the secure secret flow earlier.
 - Resolved 11 attempt-free missed-check-in SOS events, applied audit grants, deployed the two requested SOS functions, and replaced the old safety-net schedule with the managed one-minute retry job.
+- Applied immediate missed-check-in SOS recovery with linked audit and accepted-guardian all-clear; rollback-only database regression checks and three backup-sweep tests passed. Deployed only check-missed-checkins and verified invalid authorization returns 401.
 
 ## Outstanding
 - MSG91 SOS delivery-webhook authentication: blocked by previously declined webhook secret configuration; leave existing delivery integration unchanged until an approved verification method is configured.
