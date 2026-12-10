@@ -404,6 +404,7 @@ export const OrangeLabTests: React.FC = () => {
         .from("lab_orders" as any)
         .select("*")
         .eq("user_id", session.user.id)
+        .eq("provider", "orange") // Thyrocare bookings live on their own page
         .order("created_at", { ascending: false });
 
       if (error) throw error;
