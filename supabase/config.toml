@@ -65,6 +65,8 @@ project_id = "magnrdegcegxdtgapyez"
     verify_jwt = false
   [functions.orange-webhook]
     verify_jwt = false
+  [functions.thyrocare-webhook]
+    verify_jwt = false
   [functions.firebase-auth]
     verify_jwt = false
   [functions.weekly-guardian-whatsapp-report]
