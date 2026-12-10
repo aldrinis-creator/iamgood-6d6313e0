@@ -23,6 +23,7 @@ import EmergencyFirstAid from "@/components/health-tools/EmergencyFirstAid";
 import UrineCheck from "@/components/health-tools/UrineCheck";
 import TongueAnalysis from "@/components/health-tools/TongueAnalysis";
 import OrangeLabTests from "@/components/health-tools/OrangeLabTests";
+import ThyrocareLabTests from "@/components/health-tools/ThyrocareLabTests";
 import DigitalLegacy from "@/components/health-tools/DigitalLegacy";
 import DigitalLifeCertificate from "@/components/health-tools/DigitalLifeCertificate";
 import UpgradeDialog from "@/components/UpgradeDialog";
@@ -41,6 +42,7 @@ const healthTools = [
 
 const healthToolsSubItems = [
   { icon: TestTube, label: "Home Lab Tests", desc: "Doorstep diagnostic sample collection by Orange Health Labs" },
+  { icon: TestTube, label: "Thyrocare Tests", desc: "Doorstep diagnostic sample collection by Thyrocare" },
   { icon: FileText, label: "Doctor Visit Report", desc: "Generate health summary for doctor visits" },
   { icon: Receipt, label: "Hospital Bill Analyzer", desc: "Check bill for duplicates & overcharging" },
   { icon: Search, label: "Document Analyzer", desc: "AI-powered document analysis" },
@@ -60,6 +62,7 @@ const wellnessHubSubItems = [
 const subToolComponents: Record<string, React.FC> = {
   "Digital Life Certificate": DigitalLifeCertificate,
   "Home Lab Tests": OrangeLabTests,
+  "Thyrocare Tests": ThyrocareLabTests,
   "Doctor Visit Report": DoctorVisitReport,
   
   "Document Analyzer": DocumentAnalyzer,
