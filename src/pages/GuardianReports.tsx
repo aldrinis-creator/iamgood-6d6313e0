@@ -437,7 +437,7 @@ const GuardianReports = () => {
                       {order.address && (
                         <p className="text-xs text-muted-foreground line-clamp-2">{order.address}</p>
                       )}
-                      {needsPaymentHint(order) && (
+                      {order.provider !== "thyrocare" && needsPaymentHint(order) && (
                         <p className="text-xs text-muted-foreground">
                           The report is released after payment. Orange Health sends the payment link to the patient's phone
                           {order.patient_phone ? ` (${order.patient_phone})` : ""} on WhatsApp or SMS.
@@ -456,6 +456,8 @@ const GuardianReports = () => {
                             <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={() => window.open(partialReportUrl, "_blank")}>
                               <ExternalLink className="w-3 h-3" /> View partial report
                             </Button>
+                          ) : order.provider === "thyrocare" ? (
+                            <span className="text-[11px] text-muted-foreground">The report opens from the patient's own app.</span>
                           ) : display.tone !== "red" && (
                             <Button
                               size="sm"
