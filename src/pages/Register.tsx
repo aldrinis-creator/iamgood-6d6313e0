@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import OtpVerification from "@/components/OtpVerification";
 import SocialAuthButtons from "@/components/SocialAuthButtons";
+import { isNativeIosApp } from "@/lib/platform";
 import PhoneInput from "@/components/PhoneInput";
 import usePwaInstall from "@/hooks/usePwaInstall";
 import { isValidE164, toE164 } from "@/lib/countryCodes";
@@ -487,7 +488,7 @@ const totalSteps = selectedRole === "guardian" ? TOTAL_STEPS_GUARDIAN : TOTAL_ST
             </button>
             <ConsentNotice />
 
-            {selectedRole === "user" && !isInviteLink && (
+            {selectedRole === "user" && !isInviteLink && !isNativeIosApp() && (
               <>
                 <div className="flex items-center gap-2.5 text-auth-text-3 text-[12px] tracking-wide my-1">
                   <div className="flex-1 h-px bg-auth-border" /> or sign up with <div className="flex-1 h-px bg-auth-border" />

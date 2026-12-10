@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { auth } from "@/integrations/firebase/client";
 import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from "firebase/auth";
+import { isNativeIosApp } from "@/lib/platform";
 
 declare global {
   interface Window {
@@ -382,7 +383,7 @@ const OtpVerification = ({ phone, purpose = "login", nominationToken, onVerified
         </div>
       )}
 
-      {!isIndianNumber && (
+      {!isIndianNumber && !isNativeIosApp() && (
         <div className="rounded-xl bg-navy-mid border border-auth-border-hi px-3.5 py-2.5 mb-4 text-[12px] text-auth-text-2 flex items-center justify-between">
           <span>International? Sign in instantly with Google or Apple.</span>
           <button

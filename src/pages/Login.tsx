@@ -10,6 +10,7 @@ import { lovable } from "@/integrations/lovable/index";
 import OtpVerification from "@/components/OtpVerification";
 import SocialAuthButtons from "@/components/SocialAuthButtons";
 import ConsentNotice from "@/components/ConsentNotice";
+import { isNativeIosApp } from "@/lib/platform";
 
 /** Shape of the sign-in service's reply once a code has been accepted. */
 type OtpResult = {
@@ -248,7 +249,7 @@ const Login = () => {
                       ? "A 6-digit code will be sent via WhatsApp (SMS fallback available)"
                       : "A 6-digit code will be sent via SMS to this number"}
                   </div>
-                  {!(identifier.replace(/\s+/g, "").startsWith("+91") || /^91\d{10}$/.test(identifier.replace(/\D/g, ""))) && (
+                  {!(identifier.replace(/\s+/g, "").startsWith("+91") || /^91\d{10}$/.test(identifier.replace(/\D/g, ""))) && !isNativeIosApp() && (
                     <div className="text-center text-[11px] text-auth-green/90 mt-1 leading-relaxed">
                       Tip: International users can also sign in instantly with Google or Apple on the main screen.
                     </div>
@@ -465,10 +466,14 @@ const Login = () => {
           </div>
         </button>
 
-        <div className="text-center text-[13px] text-auth-text-3 my-3">— or continue with —</div>
+        {!isNativeIosApp() && (
+          <>
+            <div className="text-center text-[13px] text-auth-text-3 my-3">— or continue with —</div>
 
-        {/* Global / Social Auth: Google & Apple */}
-        <SocialAuthButtons onSuccessRedirect={nextPath || "/dashboard"} />
+            {/* Global / Social Auth: Google & Apple */}
+            <SocialAuthButtons onSuccessRedirect={nextPath || "/dashboard"} />
+          </>
+        )}
         <ConsentNotice />
 
         <div className="text-center text-[13px] text-auth-text-3 my-3">— or —</div>

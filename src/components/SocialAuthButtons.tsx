@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { lovable } from "@/integrations/lovable/index";
+import { isNativeIosApp } from "@/lib/platform";
 
 interface SocialAuthButtonsProps {
   onSuccessRedirect?: string;
@@ -12,6 +13,11 @@ export const SocialAuthButtons: React.FC<SocialAuthButtonsProps> = ({
   isInternationalOnly = false,
 }) => {
   const [loadingProvider, setLoadingProvider] = useState<"google" | "apple" | null>(null);
+
+  // Web OAuth redirects to window.location.origin, which fails inside Capacitor's iOS WKWebView.
+  if (isNativeIosApp()) {
+    return null;
+  }
 
   const handleOAuthLogin = async (provider: "google" | "apple") => {
     setLoadingProvider(provider);

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/supabase/client";
 import { printReceipt } from "@/lib/receiptPdf";
+import { isNativeIosApp } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 
@@ -111,6 +112,7 @@ const Subscription = () => {
   const { subscription, isActive, loading, isTrial, trialDaysLeft } = useSubscription();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const iosNative = isNativeIosApp();
 
   const [showSuccess, setShowSuccess] = useState(false);
   const [successPlan, setSuccessPlan] = useState<string | null>(null);
@@ -251,7 +253,7 @@ const Subscription = () => {
   };
 
   const handleChoosePlan = (planKey: string) => {
-    if (!user || planKey === "free") return;
+    if (iosNative || !user || planKey === "free") return;
     const callbackUrl = encodeURIComponent(`${window.location.origin}/subscription?status=success&plan=${planKey}&billing=${billing}`);
     const cancelUrl = encodeURIComponent(`${window.location.origin}/subscription?status=cancelled`);
     let url = `https://futurewave.in/pay?plan=${planKey}&billing=${billing}&user_id=${user.id}&app_callback=${callbackUrl}&cancel_url=${cancelUrl}`;
@@ -405,9 +407,11 @@ const Subscription = () => {
         )}
 
         <div className="text-center space-y-2">
-          <h1 className="text-xl font-bold">Choose Your Plan</h1>
+          <h1 className="text-xl font-bold">{iosNative ? "Your Plan & Benefits" : "Choose Your Plan"}</h1>
           <p className="text-sm text-muted-foreground">
-            Upgrade for advanced safety features and peace of mind.
+            {iosNative
+              ? "View your active Check-iN plan and included safety features."
+              : "Upgrade for advanced safety features and peace of mind."}
           </p>
         </div>
 
@@ -433,7 +437,7 @@ const Subscription = () => {
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {isTrial && (
+                {isTrial && !iosNative && (
                   <Button size="sm" onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })}>
                     Upgrade Now
                   </Button>
@@ -467,7 +471,8 @@ const Subscription = () => {
           </div>
         </div>
 
-        {/* Coupon Code Section */}
+        {/* Coupon Code Section (hidden on native iOS where external checkout is disabled) */}
+        {!iosNative && (
         <Collapsible open={couponOpen} onOpenChange={setCouponOpen}>
           <CollapsibleTrigger asChild>
             <button className="flex items-center gap-1.5 text-sm text-primary mx-auto hover:underline">
@@ -514,6 +519,7 @@ const Subscription = () => {
             )}
           </CollapsibleContent>
         </Collapsible>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {plans.map((plan) => {
@@ -677,7 +683,7 @@ const Subscription = () => {
                       <p className="text-[10px] text-center opacity-70">We'll notify you when the Smart Ring is available</p>
                       <p className="text-[10px] text-center opacity-70">* Data charges as applicable after Year 1.</p>
                     </div>
-                  ) : (
+                  ) : !iosNative || isCurrentPlan ? (
                     <Button
                       className={cn("w-full mt-4", plan.popular ? "bg-primary" : "")}
                       variant={plan.popular ? "default" : "outline"}
@@ -694,7 +700,7 @@ const Subscription = () => {
                         </span>
                       )}
                     </Button>
-                  )}
+                  ) : null}
                 </CardContent>
               </Card>
             );
@@ -706,7 +712,9 @@ const Subscription = () => {
         </p>
 
         <p className="text-xs text-center text-muted-foreground px-4">
-          You'll be redirected to our secure payment page at futurewave.in to complete your purchase.
+          {iosNative
+            ? "Your active plan syncs automatically with your Check-iN account."
+            : "You'll be redirected to our secure payment page at futurewave.in to complete your purchase."}
         </p>
         </>
         )}
