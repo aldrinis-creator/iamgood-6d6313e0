@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/supabase/client";
 import { printReceipt } from "@/lib/receiptPdf";
-import { isNativeIosApp } from "@/lib/platform";
+import { isNativeMobileApp } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 
@@ -112,7 +112,7 @@ const Subscription = () => {
   const { subscription, isActive, loading, isTrial, trialDaysLeft } = useSubscription();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const iosNative = isNativeIosApp();
+  const iosNative = isNativeMobileApp();
 
   const [showSuccess, setShowSuccess] = useState(false);
   const [successPlan, setSuccessPlan] = useState<string | null>(null);
@@ -471,7 +471,7 @@ const Subscription = () => {
           </div>
         </div>
 
-        {/* Coupon Code Section (hidden on native iOS where external checkout is disabled) */}
+        {/* Coupon Code Section (hidden on native mobile apps where external checkout is disabled) */}
         {!iosNative && (
         <Collapsible open={couponOpen} onOpenChange={setCouponOpen}>
           <CollapsibleTrigger asChild>

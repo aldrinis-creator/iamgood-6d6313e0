@@ -10,7 +10,7 @@ import { lovable } from "@/integrations/lovable/index";
 import OtpVerification from "@/components/OtpVerification";
 import SocialAuthButtons from "@/components/SocialAuthButtons";
 import ConsentNotice from "@/components/ConsentNotice";
-import { isNativeIosApp } from "@/lib/platform";
+import { isNativeMobileApp } from "@/lib/platform";
 
 /** Shape of the sign-in service's reply once a code has been accepted. */
 type OtpResult = {
@@ -249,7 +249,7 @@ const Login = () => {
                       ? "A 6-digit code will be sent via WhatsApp (SMS fallback available)"
                       : "A 6-digit code will be sent via SMS to this number"}
                   </div>
-                  {!(identifier.replace(/\s+/g, "").startsWith("+91") || /^91\d{10}$/.test(identifier.replace(/\D/g, ""))) && !isNativeIosApp() && (
+                  {!(identifier.replace(/\s+/g, "").startsWith("+91") || /^91\d{10}$/.test(identifier.replace(/\D/g, ""))) && !isNativeMobileApp() && (
                     <div className="text-center text-[11px] text-auth-green/90 mt-1 leading-relaxed">
                       Tip: International users can also sign in instantly with Google or Apple on the main screen.
                     </div>
@@ -466,7 +466,7 @@ const Login = () => {
           </div>
         </button>
 
-        {!isNativeIosApp() && (
+        {!isNativeMobileApp() && (
           <>
             <div className="text-center text-[13px] text-auth-text-3 my-3">— or continue with —</div>
 
