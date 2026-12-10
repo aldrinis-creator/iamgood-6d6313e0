@@ -1471,7 +1471,11 @@ export type Database = {
           patient_gender: string | null
           patient_name: string
           patient_phone: string
+          patients: NonNullable<Json>
           payment_status: string
+          provider: string
+          provider_order_id: string | null
+          provider_ref: string | null
           raw_response: Json | null
           report_data: Json | null
           report_url: string | null
@@ -1496,7 +1500,11 @@ export type Database = {
           patient_gender?: string | null
           patient_name: string
           patient_phone: string
+          patients?: NonNullable<Json>
           payment_status?: string
+          provider?: string
+          provider_order_id?: string | null
+          provider_ref?: string | null
           raw_response?: Json | null
           report_data?: Json | null
           report_url?: string | null
@@ -1520,7 +1528,11 @@ export type Database = {
           patient_gender?: string | null
           patient_name?: string
           patient_phone?: string
+          patients?: NonNullable<Json>
           payment_status?: string
+          provider?: string
+          provider_order_id?: string | null
+          provider_ref?: string | null
           raw_response?: Json | null
           report_data?: Json | null
           report_url?: string | null
@@ -2580,6 +2592,179 @@ export type Database = {
           id?: string
           metadata?: Json | null
           reason?: string
+        }
+        Relationships: []
+      }
+      thyrocare_auth_tokens: {
+        Row: {
+          env_key: string
+          expires_at: string
+          token: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          env_key: string
+          expires_at: string
+          token: string
+          updated_at?: string
+        }
+        Update: {
+          env_key?: string
+          expires_at?: string
+          token?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      thyrocare_cache_meta: {
+        Row: {
+          cache_key: string
+          expires_at: string
+          locked_until: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cache_key: string
+          expires_at: string
+          locked_until?: string | null
+        }
+        Update: {
+          cache_key?: string
+          expires_at?: string
+          locked_until?: string | null
+        }
+        Relationships: []
+      }
+      thyrocare_lab_catalog: {
+        Row: {
+          aliases: string[]
+          beneficiaries_max: number | null
+          beneficiaries_min: number | null
+          beneficiaries_multiple: number | null
+          can_add_post_order: boolean | null
+          created_at: string
+          currency: string
+          discount_percentage: number | null
+          genders: string[] | null
+          id: string
+          is_active: boolean
+          is_fasting_required: boolean | null
+          is_featured: boolean
+          is_home_collectible: boolean | null
+          is_postpaid: boolean | null
+          mrp: number | null
+          name: string
+          no_of_tests: number | null
+          notational_incentive: number | null
+          provider_item_id: string
+          selling_price: number | null
+          sku_type: string
+          sort_order: number
+          synced_at: string
+          tests_included: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          aliases?: string[]
+          beneficiaries_max?: number | null
+          beneficiaries_min?: number | null
+          beneficiaries_multiple?: number | null
+          can_add_post_order?: boolean | null
+          created_at?: string
+          currency?: string
+          discount_percentage?: number | null
+          genders?: string[] | null
+          id?: string
+          is_active?: boolean
+          is_fasting_required?: boolean | null
+          is_featured?: boolean
+          is_home_collectible?: boolean | null
+          is_postpaid?: boolean | null
+          mrp?: number | null
+          name: string
+          no_of_tests?: number | null
+          notational_incentive?: number | null
+          provider_item_id: string
+          selling_price?: number | null
+          sku_type: string
+          sort_order?: number
+          synced_at?: string
+          tests_included?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          aliases?: string[]
+          beneficiaries_max?: number | null
+          beneficiaries_min?: number | null
+          beneficiaries_multiple?: number | null
+          can_add_post_order?: boolean | null
+          created_at?: string
+          currency?: string
+          discount_percentage?: number | null
+          genders?: string[] | null
+          id?: string
+          is_active?: boolean
+          is_fasting_required?: boolean | null
+          is_featured?: boolean
+          is_home_collectible?: boolean | null
+          is_postpaid?: boolean | null
+          mrp?: number | null
+          name?: string
+          no_of_tests?: number | null
+          notational_incentive?: number | null
+          provider_item_id?: string
+          selling_price?: number | null
+          sku_type?: string
+          sort_order?: number
+          synced_at?: string
+          tests_included?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      thyrocare_serviceable_pincodes: {
+        Row: {
+          city: string | null
+          pincode: string
+          refreshed_at: string
+          state: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          city?: string | null
+          pincode: string
+          refreshed_at?: string
+          state?: string | null
+        }
+        Update: {
+          city?: string | null
+          pincode?: string
+          refreshed_at?: string
+          state?: string | null
+        }
+        Relationships: []
+      }
+      thyrocare_webhook_events: {
+        Row: {
+          dedupe_key: string
+          event: string
+          order_no: string
+          received_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          dedupe_key: string
+          event: string
+          order_no: string
+          received_at?: string
+        }
+        Update: {
+          dedupe_key?: string
+          event?: string
+          order_no?: string
+          received_at?: string
         }
         Relationships: []
       }

@@ -127,6 +127,41 @@
       "when": 1796710168494,
       "tag": "0017_auto_resolve_missed_checkin_sos",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796897537444,
+      "tag": "0018_create_thyrocare_auth_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796897560222,
+      "tag": "0019_create_thyrocare_pincodes",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796897584859,
+      "tag": "0020_create_thyrocare_lab_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796897607071,
+      "tag": "0021_lab_orders_multi_provider",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796897657899,
+      "tag": "0022_create_thyrocare_webhook_events",
+      "breakpoints": true
     }
   ]
 }
