@@ -422,7 +422,11 @@ const Settings = () => {
     const currentPlan = subData?.plan_type || "free";
     const limit = getGuardianLimit(currentPlan);
     if (guardians.length >= limit) {
-      toast.error(`Your plan allows ${limit} guardian(s). Upgrade for more.`);
+      toast.error(
+        import.meta.env.VITE_STORE_BUILD === "true"
+          ? `Your current account allows up to ${limit} guardian(s).`
+          : `Your plan allows ${limit} guardian(s). Upgrade for more.`
+      );
       return;
     }
     // Check if this guardian already monitors 3 users (by phone and email)

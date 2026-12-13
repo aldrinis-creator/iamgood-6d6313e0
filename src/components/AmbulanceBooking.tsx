@@ -378,7 +378,8 @@ const AmbulanceBooking = ({ wardUserId, wardName, wardLocation, wardPhone }: Amb
         </p>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (Book & Pay tab omitted from Store builds so no disabled Razorpay/payment UI is bundled) */}
+      {import.meta.env.VITE_STORE_BUILD !== "true" && (
       <div className="flex rounded-lg border border-border overflow-hidden">
         <button
           onClick={() => setMode("emergency")}
@@ -397,6 +398,7 @@ const AmbulanceBooking = ({ wardUserId, wardName, wardLocation, wardPhone }: Amb
           <CreditCard className="w-4 h-4" /> Book & Pay
         </button>
       </div>
+      )}
 
       {mode === "emergency" && (
         <Card className="border-sos/20">
@@ -667,7 +669,7 @@ const AmbulanceBooking = ({ wardUserId, wardName, wardLocation, wardPhone }: Amb
         </Card>
       )}
 
-      {mode === "book" && (
+      {import.meta.env.VITE_STORE_BUILD !== "true" && mode === "book" && (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-lg flex items-center gap-2">

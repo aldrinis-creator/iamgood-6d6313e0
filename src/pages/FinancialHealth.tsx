@@ -85,8 +85,13 @@ const FinancialHealth = () => {
   useEffect(() => {
     if (planLoading) return;
     if (!canAccessFeature(plan, "Financial Healthcare")) {
-      toast.info("Financial Healthcare is a Premium Plus feature");
-      navigate("/subscription", { replace: true });
+      if (import.meta.env.VITE_STORE_BUILD === "true") {
+        toast.info("Financial Healthcare is not enabled on your current account");
+        navigate("/dashboard", { replace: true });
+      } else {
+        toast.info("Financial Healthcare is a Premium Plus feature");
+        navigate("/subscription", { replace: true });
+      }
     }
   }, [plan, planLoading, navigate]);
 

@@ -47,30 +47,34 @@ const UpgradeDialog = ({
           <DialogTitle className="text-lg">{featureName}</DialogTitle>
           <Badge variant="secondary" className="gap-1 mt-1">
             <Icon className="w-3 h-3" />
-            {meta.label}
+            {import.meta.env.VITE_STORE_BUILD === "true" ? "Account Feature" : meta.label}
           </Badge>
           {description && (
             <DialogDescription className="mt-2">
-              {description}
+              {import.meta.env.VITE_STORE_BUILD === "true"
+                ? "This feature is not enabled on your current Check-iN account."
+                : description}
             </DialogDescription>
           )}
         </DialogHeader>
         <div className="space-y-2 pt-2">
+          {import.meta.env.VITE_STORE_BUILD !== "true" && (
+            <Button
+              className="w-full"
+              onClick={() => {
+                onOpenChange(false);
+                navigate("/subscription");
+              }}
+            >
+              View Plans
+            </Button>
+          )}
           <Button
-            className="w-full"
-            onClick={() => {
-              onOpenChange(false);
-              navigate("/subscription");
-            }}
-          >
-            View Plans
-          </Button>
-          <Button
-            variant="ghost"
+            variant={import.meta.env.VITE_STORE_BUILD === "true" ? "default" : "ghost"}
             className="w-full"
             onClick={() => onOpenChange(false)}
           >
-            Maybe Later
+            {import.meta.env.VITE_STORE_BUILD === "true" ? "Close" : "Maybe Later"}
           </Button>
         </div>
       </DialogContent>

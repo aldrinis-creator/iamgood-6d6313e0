@@ -5,6 +5,20 @@ import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/supabase/vite";
 
+// Strips external payment / pricing FAQ entries from Store builds at compile time.
+const stripStorePaymentFaqPlugin = () => ({
+  name: "strip-store-payment-faq",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    if (process.env.VITE_STORE_BUILD !== "true") return null;
+    if (!id.endsWith("faq-user.ts") && !id.endsWith("faq-guardian.ts")) return null;
+    return {
+      code: code.replace(/\/\*\s*@STORE_STRIP_START\s*\*\/[\s\S]*?\/\*\s*@STORE_STRIP_END\s*\*\//g, ""),
+      map: null,
+    };
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   base: '/',
@@ -19,6 +33,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [
+    stripStorePaymentFaqPlugin(),
     react(),
     mcpPlugin(),
     mode === "development" && componentTagger(),

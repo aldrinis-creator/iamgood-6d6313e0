@@ -29,7 +29,10 @@ const HealthPassportPage = lazy(() => import("./pages/HealthPassportPage"));
 const Services = lazy(() => import("./pages/Services"));
 const MedicalVault = lazy(() => import("./pages/MedicalVault"));
 const Settings = lazy(() => import("./pages/Settings"));
-const Subscription = lazy(() => import("./pages/Subscription"));
+const Subscription =
+  import.meta.env.VITE_STORE_BUILD === "true"
+    ? lazy(() => import("./pages/AccountPlan"))
+    : lazy(() => import("./pages/Subscription"));
 const Appointments = lazy(() => import("./pages/Appointments"));
 const Messages = lazy(() => import("./pages/Messages"));
 const MyProfile = lazy(() => import("./pages/MyProfile"));

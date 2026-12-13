@@ -516,10 +516,12 @@ export const faqSections: FaqSection[] = [
         question: "When will the Smart Ring ship?",
         answer: "The Smart Ring is in advanced development. Pre-register your email on the Premium Plus card and we'll notify you the moment it's available for shipping in your region."
       },
+      /* @STORE_STRIP_START */
       {
         question: "What does ₹9,999/yr include?",
         answer: "The ₹9,999/year Premium Plus subscription includes a 1-year content & service subscription plus a one-time wearable charge for the Smart Ring (saving ₹5,000 vs the ₹14,999 MRP). From Year 2 onward, only the standard data/subscription charges apply — the ring is yours to keep."
       },
+      /* @STORE_STRIP_END */
     ],
   },
   {
@@ -838,6 +840,7 @@ export const faqSections: FaqSection[] = [
       },
     ],
   },
+  /* @STORE_STRIP_START */
   {
     title: "Subscription & Pricing",
     icon: "credit-card",
@@ -860,6 +863,7 @@ export const faqSections: FaqSection[] = [
       },
     ],
   },
+  /* @STORE_STRIP_END */
   {
     title: "Privacy & Data Security",
     icon: "shield-lock",

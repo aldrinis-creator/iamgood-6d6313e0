@@ -148,6 +148,7 @@ export const guardianFaqSections: FaqSection[] = [
       },
     ],
   },
+  /* @STORE_STRIP_START */
   {
     title: "Ward Limits & Subscription",
     icon: "crown",
@@ -162,6 +163,7 @@ export const guardianFaqSections: FaqSection[] = [
       },
     ],
   },
+  /* @STORE_STRIP_END */
   {
     title: "Privacy",
     icon: "shield",
@@ -212,6 +214,7 @@ export const guardianFaqSections: FaqSection[] = [
       },
     ],
   },
+  /* @STORE_STRIP_START */
   {
     title: "Subscriptions & Coupons",
     icon: "crown",
@@ -230,6 +233,7 @@ export const guardianFaqSections: FaqSection[] = [
       },
     ],
   },
+  /* @STORE_STRIP_END */
   {
     title: "Account",
     icon: "user",

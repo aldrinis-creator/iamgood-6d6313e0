@@ -1,9 +1,15 @@
 import { Capacitor } from "@capacitor/core";
 
 /**
+ * Compile-time constant that is true when building a Store-compliant mobile bundle
+ * (set via VITE_STORE_BUILD=true in Codemagic). Vite statically removes dead
+ * branches gated on this constant so external payment URLs and checkout code do
+ * not exist in the compiled bundle.
+ */
+export const IS_STORE_BUILD: boolean = import.meta.env.VITE_STORE_BUILD === "true";
+
+/**
  * Returns true when running inside a native Capacitor mobile app shell (iOS or Android).
- * Used to apply mobile Store compliance guards (hiding external web checkout
- * redirects and web-only OAuth flows inside embedded WebViews).
  */
 export const isNativeMobileApp = (): boolean => {
   try {

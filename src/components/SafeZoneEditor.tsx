@@ -456,7 +456,9 @@ export default function SafeZoneEditor() {
 
           {!canAccess("Geofencing") && (
             <p className="text-xs text-muted-foreground text-center">
-              🔒 Safe Zones require a Pro subscription
+              {import.meta.env.VITE_STORE_BUILD === "true"
+                ? "Safe Zones are not enabled on your current account"
+                : "🔒 Safe Zones require a Pro subscription"}
             </p>
           )}
         </CardContent>
