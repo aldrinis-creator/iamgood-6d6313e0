@@ -24,6 +24,7 @@ import { template as emailHealthAlert } from "./email-health-alert.tsx";
 // ── NEW ──
 import { template as weeklyGuardianReport } from "./weekly-guardian-report.tsx";
 import { template as passwordReset } from "./password-reset.tsx";
+import { template as subscriptionReminder } from "./subscription-reminder.tsx";
 
 export const TEMPLATES: Record<string, TemplateEntry> = {
   "contact-confirmation": contactConfirmation,
@@ -41,4 +42,5 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   // ── NEW ──
   "weekly-guardian-report": weeklyGuardianReport,
   "password-reset": passwordReset,
+  "subscription-reminder": subscriptionReminder,
 };

@@ -77,3 +77,6 @@ project_id = "magnrdegcegxdtgapyez"
 
 [functions.vitals-retention]
 verify_jwt = false
+
+[functions.subscription-renewal-reminders]
+verify_jwt = false
