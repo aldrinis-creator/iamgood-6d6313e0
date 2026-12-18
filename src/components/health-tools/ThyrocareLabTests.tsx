@@ -56,6 +56,8 @@ import {
   type ThyrocareCatalogItem,
   type ThyrocareOrderRow,
   type ThyrocareSlot,
+  usableEmail,
+  PLACEHOLDER_EMAIL_SUFFIX,
 } from "./thyrocareLabHelpers";
 
 /**
@@ -178,11 +180,17 @@ export const ThyrocareLabTests: React.FC = () => {
   // ---------------------------------------------------------------- patients and contact
   const [patients, setPatients] = useState<PatientForm[]>([newPatient()]);
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState(session?.user?.email ?? "");
+  const [email, setEmail] = useState(usableEmail(session?.user?.email));
   const [notes, setNotes] = useState("");
 
   const updatePatient = (key: string, patch: Partial<PatientForm>) =>
     setPatients((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+
+  // The session can arrive after the first render. Fill the email once, only with a real address, never over typing.
+  useEffect(() => {
+    const real = usableEmail(session?.user?.email);
+    if (real) setEmail((prev) => prev || real);
+  }, [session?.user?.email]);
 
   // Prefill the first patient and the contact details from the profile (same source as the Orange page).
   useEffect(() => {
@@ -359,7 +367,7 @@ export const ThyrocareLabTests: React.FC = () => {
   const requestRef = useRef<{ sig: string; id: string } | null>(null);
 
   const phoneOk = phone.length === 10;
-  const emailOk = EMAIL_RE.test(email.trim());
+  const emailOk = EMAIL_RE.test(email.trim()) && !email.trim().toLowerCase().endsWith(PLACEHOLDER_EMAIL_SUFFIX);
   const addressOk = !!(street.trim() && line1.trim() && line2.trim() && city.trim() && region.trim()) && addressLength <= MAX_ADDRESS_CHARS;
   const chosenSlot = slotChips.find((s) => s.start_time === selectedSlot) ?? null;
   const canSubmit =
@@ -898,6 +906,11 @@ export const ThyrocareLabTests: React.FC = () => {
                 <div className="space-y-1.5">
                   <Label htmlFor="tc-email" className="text-xs">Email</Label>
                   <Input id="tc-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                  {email.trim().toLowerCase().endsWith(PLACEHOLDER_EMAIL_SUFFIX) ? (
+                    <p className="text-[11px] text-destructive">Please enter your real email address.</p>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">Report and booking updates are sent here.</p>
+                  )}
                 </div>
               </div>
 
