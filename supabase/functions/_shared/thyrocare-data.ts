@@ -122,6 +122,7 @@ async function refreshPincodes(admin: Admin) {
   const startedAt = new Date().toISOString();
   const body = await thyrocareRequest("GET", "/partners/v1/serviceability/pincodes", {
     query: { serviceType: PINCODE_SERVICE_TYPE },
+    timeoutMs: 30_000,
   });
   const groups: JsonObject[] = Array.isArray(body.serviceTypes) ? body.serviceTypes.filter(isObj) : [];
   const group = groups.find((g) => g.type === PINCODE_SERVICE_TYPE) ?? groups[0];
@@ -182,6 +183,7 @@ async function fetchCatalogPass(gender?: "MALE" | "FEMALE"): Promise<JsonObject[
   for (let i = 0; i < CATALOG_MAX_PAGES; i++) {
     const body = await thyrocareRequest("GET", "/partners/v1/catalog/products", {
       query: { gender, page, pageSize: CATALOG_PAGE_SIZE },
+      timeoutMs: 30_000,
     });
     const list = Array.isArray(body.skuList) ? body.skuList.filter(isObj) : [];
     out.push(...list);
@@ -233,8 +235,10 @@ async function refreshCatalog(admin: Admin) {
   const base = await fetchCatalogPass();
   // Some tests are gender-specific. Learn which genders each SKU is offered for from per-gender passes.
   // A pass that fails or comes back empty is not trusted (genders stay NULL = no restriction).
-  const male = await fetchCatalogPass("MALE").catch(() => []);
-  const female = await fetchCatalogPass("FEMALE").catch(() => []);
+  const [male, female] = await Promise.all([
+    fetchCatalogPass("MALE").catch(() => [] as JsonObject[]),
+    fetchCatalogPass("FEMALE").catch(() => [] as JsonObject[]),
+  ]);
   const trustGenders = male.length > 0 && female.length > 0;
   const maleKeys = new Set(male.map((s) => skuKey(str(s.id) ?? "", str(s.type)?.toUpperCase() ?? "")));
   const femaleKeys = new Set(female.map((s) => skuKey(str(s.id) ?? "", str(s.type)?.toUpperCase() ?? "")));
