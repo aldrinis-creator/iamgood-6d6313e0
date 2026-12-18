@@ -905,7 +905,7 @@ export const ThyrocareLabTests: React.FC = () => {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="tc-email" className="text-xs">Email</Label>
-                  <Input id="tc-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                  <Input id="tc-email" name="thyrocare-contact-email" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
                   {email.trim().toLowerCase().endsWith(PLACEHOLDER_EMAIL_SUFFIX) ? (
                     <p className="text-[11px] text-destructive">Please enter your real email address.</p>
                   ) : (
