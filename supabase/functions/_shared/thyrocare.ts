@@ -155,6 +155,29 @@ async function getToken(forceRefresh = false): Promise<string> {
   return await login();
 }
 
+/** Masks emails and long digit runs (phone numbers, ids) before anything from a provider body reaches the logs. */
+function redactForLog(text: string): string {
+  return text.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]").replace(/\d{8,}/g, "[number]");
+}
+
+/** Pulls human-readable reasons out of whatever shape an error body has (message, error, errors[], nested objects). */
+function extractProviderMessage(body: JsonObject): string {
+  const collect = (value: unknown, depth = 0): string[] => {
+    if (typeof value === "string") return value.trim() ? [value.trim()] : [];
+    if (depth > 3 || value === null || typeof value !== "object") return [];
+    if (Array.isArray(value)) return value.flatMap((v) => collect(v, depth + 1)).slice(0, 5);
+    const o = value as JsonObject;
+    const parts = [
+      ...["message", "error", "errorMessage", "detail", "description", "title", "defaultMessage"].flatMap((k) => collect(o[k], depth + 1)),
+      ...["errors", "details", "data", "violations", "fieldErrors"].flatMap((k) => collect(o[k], depth + 1)),
+    ];
+    const field = typeof o.field === "string" ? o.field : typeof o.path === "string" ? o.path : null;
+    if (field && parts.length) parts[0] = `${field}: ${parts[0]}`;
+    return parts;
+  };
+  return [...new Set(collect(body))].slice(0, 3).join("; ").slice(0, 300);
+}
+
 /**
  * Authenticated call to a Thyrocare endpoint, e.g. thyrocareRequest("GET", "/partners/v1/catalog").
  * Retries once with a fresh token on 401. Returns the parsed JSON body; throws ThyrocareError otherwise.
@@ -180,11 +203,19 @@ export async function thyrocareRequest(
     if (response.status === 401 && attempt === 0) continue; // token expired or revoked: re-login once
     const body = await readJson(response);
     if (!response.ok) {
-      const msg = typeof body.message === "string" ? body.message : typeof body.error === "string" ? body.error : "";
+      // Thyrocare's error bodies come in several shapes, so the real reason was being lost. Log what it said
+      // (emails and long digit runs masked, length capped) so a failed call can be diagnosed from the function logs.
+      console.error("Thyrocare API error", {
+        request: `${method} ${path}`,
+        status: response.status,
+        detail: redactForLog(JSON.stringify(body)).slice(0, 600),
+      });
+      const detail = extractProviderMessage(body);
       throw new ThyrocareError(
         response.status >= 500 ? 502 : response.status,
         typeof body.code === "string" ? body.code : "provider_error",
-        msg || "Thyrocare could not process this request.",
+        // Server-side failures can carry internal text (stack traces, index errors): never show those.
+        response.status >= 500 ? "Thyrocare is having trouble right now. Please try again." : detail || "Thyrocare could not process this request.",
         body,
       );
     }
