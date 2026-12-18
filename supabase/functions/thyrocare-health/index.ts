@@ -439,6 +439,8 @@ const createOrder: Handler = async ({ userId, body }) => {
   if (contact.length !== 10) return bad("invalid_contact", "Please enter a valid 10-digit mobile number.");
   const email = str(body.email)?.toLowerCase() ?? "";
   if (!EMAIL_RE.test(email) || email.length > 254) return bad("invalid_email", "Please enter a valid email address.");
+  // Phone-login users get a placeholder address. Thyrocare would send their reports and receipts to it.
+  if (email.endsWith("@phone.checkin.app")) return bad("invalid_email", "Please enter your real email address so we can send your report updates.");
 
   const appt = isObj(body.appointment) ? body.appointment : {};
   const date = assertAppointmentDate(appt.date);
