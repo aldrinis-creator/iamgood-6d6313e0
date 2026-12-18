@@ -143,6 +143,13 @@ export function nationalPhone(value: string | null | undefined): string {
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Phone-login users get a placeholder address (…@phone.checkin.app). It is not a real inbox, so never prefill it. */
+export const PLACEHOLDER_EMAIL_SUFFIX = "@phone.checkin.app";
+export function usableEmail(value: string | null | undefined): string {
+  const v = (value ?? "").trim();
+  return v && !v.toLowerCase().endsWith(PLACEHOLDER_EMAIL_SUFFIX) ? v : "";
+}
+
 /** Mirrors Thyrocare's rules: age >= 1, and days must be under 28, months under 12. */
 export function validAge(age: string, ageType: AgeType): boolean {
   const n = Number(age);
