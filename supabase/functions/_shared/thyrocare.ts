@@ -6,6 +6,13 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  * - Handles login, JWT caching (table: thyrocare_auth_tokens) and a single auto re-login on 401.
  * - Every call sends the common headers: Partner-Id, Request-Id (fresh UUID per call), User-Agent.
  * - Credentials never leave the server. The browser only ever talks to our edge functions.
+ *
+ * Secrets (Supabase > Edge Functions > Secrets):
+ *   THYROCARE_PARTNER_ID   (required)
+ *   THYROCARE_USERNAME     (required)  5-10 chars, uppercase letters + digits
+ *   THYROCARE_PASSWORD     (required)  min 6 chars
+ *   THYROCARE_BASE_URL     (optional)  host only; defaults to the SANDBOX host
+ *   THYROCARE_USER_AGENT   (optional)
  */
 
 // deno-lint-ignore no-explicit-any
@@ -79,13 +86,21 @@ export function adminClient() {
   return createClient(url, key);
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = PROVIDER_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const started = Date.now();
+  // Path only: never the query string or headers (no tokens, no personal data in logs).
+  const where = `${init.method ?? "GET"} ${new URL(url).pathname}`;
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === "AbortError";
+    // These lines are what tells a slow Thyrocare apart from a blocked or unreachable one.
+    console.error(
+      aborted ? "Thyrocare request timed out" : "Thyrocare request failed to connect",
+      { request: where, host: new URL(url).host, ms: Date.now() - started, error: aborted ? "timeout" : e instanceof Error ? e.message : String(e) },
+    );
     throw new ThyrocareError(
       aborted ? 504 : 502,
       aborted ? "provider_timeout" : "provider_unreachable",
@@ -106,7 +121,7 @@ async function login(): Promise<string> {
     method: "POST",
     headers: commonHeaders(),
     body: JSON.stringify({ username, password }),
-  });
+  }, 30_000);
   const body = await readJson(response);
   const token = typeof body.token === "string" ? body.token : null;
   if (!response.ok || !token) {
@@ -147,7 +162,7 @@ async function getToken(forceRefresh = false): Promise<string> {
 export async function thyrocareRequest(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
-  options: { query?: Record<string, string | number | undefined>; body?: JsonObject; headers?: Record<string, string> } = {},
+  options: { query?: Record<string, string | number | undefined>; body?: JsonObject; headers?: Record<string, string>; timeoutMs?: number } = {},
 ): Promise<JsonObject> {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(options.query ?? {})) {
@@ -161,7 +176,7 @@ export async function thyrocareRequest(
       method,
       headers: { ...commonHeaders(), ...(options.headers ?? {}), Authorization: `Bearer ${token}` },
       body: options.body && method !== "GET" ? JSON.stringify(options.body) : undefined,
-    });
+    }, options.timeoutMs);
     if (response.status === 401 && attempt === 0) continue; // token expired or revoked: re-login once
     const body = await readJson(response);
     if (!response.ok) {
