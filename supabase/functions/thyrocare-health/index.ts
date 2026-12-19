@@ -518,7 +518,9 @@ const createOrder: Handler = async ({ userId, body }) => {
       email,
       items: p.items.map((i) => ({ id: i.id, type: i.type, name: i.name, origin: { ...origin, enteredBy } })),
     })),
-    price: {}, // no coupons / incentive pass-on
+    // Thyrocare rejects a missing discounts here ("discounts cannot be null"), unlike the cart API where an empty list
+    // breaks. An empty list means no coupons. No incentive pass-on either.
+    price: { discounts: [] },
     orderOptions: { isPdpcOrder: false },
     addressTruncationAllowed: false, // fail loudly rather than silently cutting the address
   };
